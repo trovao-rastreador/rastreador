@@ -11,46 +11,71 @@
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
   integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
 <style>
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html,body { height: 100%; }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-         background: #111827; color: #f9fafb; }
-  #banner { display: none; padding: 14px 16px; font-weight: 700; font-size: 17px;
-            background: #b91c1c; color: #fff; text-align: center; line-height: 1.35; }
+         background: #0b0f1a; color: #f8fafc; overflow: hidden; }
+  #banner { display: none; position: fixed; inset: 0 0 auto 0; z-index: 1200;
+            padding: 16px; font-weight: 800; font-size: 18px; background: #b91c1c;
+            color: #fff; text-align: center; line-height: 1.35;
+            box-shadow: 0 10px 30px rgba(185,28,28,.5); }
   #banner.pulsando { animation: pulso 1.2s ease-in-out infinite; }
-  @keyframes pulso { 0%,100% { background: #b91c1c; } 50% { background: #dc2626; } }
+  @keyframes pulso { 0%,100% { background: #b91c1c; } 50% { background: #ef4444; } }
   #fora { display: none; min-height: 100dvh; align-items: center; justify-content: center;
-          flex-direction: column; gap: 10px; text-align: center; padding: 24px; }
-  #fora .grande { font-size: 30px; font-weight: 700; }
-  #fora .pequeno { color: #9ca3af; font-size: 15px; max-width: 340px; line-height: 1.5; }
-  #painel { display: none; }
-  #mapa { height: 62dvh; width: 100%; background: #1f2937; }
-  #semMapa { display: none; padding: 20px 16px; color: #d1d5db; line-height: 1.5; }
-  #info { padding: 14px 16px 20px; }
-  #status { font-size: 19px; font-weight: 700; margin-bottom: 4px; }
-  #atualizacao { color: #d1d5db; font-size: 16px; margin-bottom: 12px; }
+          flex-direction: column; gap: 14px; text-align: center; padding: 24px;
+          background: radial-gradient(600px 400px at 50% 30%, rgba(124,58,237,.35), transparent 70%), #0b0f1a; }
+  #fora .raio { font-size: 64px; filter: drop-shadow(0 8px 24px rgba(250,204,21,.45)); }
+  #fora .grande { font-size: 34px; font-weight: 800; letter-spacing: -.02em; }
+  #fora .pequeno { color: #94a3b8; font-size: 16px; max-width: 340px; line-height: 1.55; }
+  #painel { display: none; height: 100dvh; position: relative; }
+  #mapa { position: absolute; inset: 0; background: #1e293b; z-index: 1; }
+  #semMapa { display: none; position: absolute; inset: 0; z-index: 2; padding: 96px 20px 20px;
+             color: #cbd5e1; line-height: 1.55; background: #0b0f1a; }
+  #info { position: absolute; z-index: 1000; left: 12px; right: 12px; bottom: 12px;
+          background: rgba(15,23,42,.88); backdrop-filter: blur(14px);
+          border: 1px solid rgba(148,163,184,.25); border-radius: 22px;
+          padding: 16px; box-shadow: 0 18px 44px rgba(0,0,0,.5); }
+  #status { font-size: 20px; font-weight: 800; letter-spacing: -.01em;
+            display: flex; align-items: center; gap: 9px; }
+  #status::before { content: ""; width: 11px; height: 11px; border-radius: 50%;
+                    background: #22c55e; box-shadow: 0 0 0 5px rgba(34,197,94,.22);
+                    animation: vivo 1.6s ease-in-out infinite; flex: none; }
+  @keyframes vivo { 0%,100% { transform: scale(1); } 50% { transform: scale(1.25); } }
+  #atualizacao { color: #94a3b8; font-size: 14px; margin: 4px 0 14px 20px; }
   #atualizacao.velho { color: #fbbf24; font-weight: 700; }
-  .grade { display: flex; gap: 12px; margin-bottom: 12px; }
-  .cartao { flex: 1; background: #1f2937; border-radius: 12px; padding: 10px 12px; }
-  .cartao .rotulo { color: #9ca3af; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
-  .cartao .valor { font-size: 22px; font-weight: 700; margin-top: 2px; }
-  #detalhes { display: none; background: #450a0a; border: 1px solid #b91c1c; border-radius: 12px;
-              padding: 12px; margin-bottom: 12px; line-height: 1.55; font-size: 15px;
-              white-space: pre-wrap; word-break: break-word; }
-  .botoes { display: flex; gap: 12px; }
-  .botoes a, .botoes button { flex: 1; text-align: center; padding: 13px 10px; border-radius: 12px;
-    border: 0; font-size: 16px; font-weight: 700; cursor: pointer; text-decoration: none;
-    background: #7c3aed; color: #fff; }
-  .botoes a { background: #374151; }
-  #rodape { color: #6b7280; font-size: 13px; text-align: center; padding: 0 16px 18px; line-height: 1.5; }
-  .pino { width: 20px; height: 20px; border-radius: 50%; background: #7c3aed;
-          border: 3px solid #fff; box-shadow: 0 0 0 3px rgba(124,58,237,.45); }
-  .pino.alerta { background: #dc2626; box-shadow: 0 0 0 6px rgba(220,38,38,.45); }
+  .grade { display: flex; gap: 10px; margin-bottom: 12px; }
+  .cartao { flex: 1; background: rgba(30,41,59,.85); border: 1px solid rgba(148,163,184,.16);
+            border-radius: 16px; padding: 12px 14px; }
+  .cartao .rotulo { color: #94a3b8; font-size: 12px; font-weight: 700;
+                    text-transform: uppercase; letter-spacing: .08em; }
+  .cartao .valor { font-size: 26px; font-weight: 800; margin-top: 3px; letter-spacing: -.02em; }
+  #detalhes { display: none; background: rgba(69,10,10,.9); border: 1px solid #ef4444;
+              border-radius: 16px; padding: 12px 14px; margin-bottom: 12px; line-height: 1.55;
+              font-size: 15px; white-space: pre-wrap; word-break: break-word; }
+  .botoes { display: flex; gap: 10px; }
+  .botoes a, .botoes button { flex: 1; text-align: center; padding: 15px 10px; border-radius: 16px;
+    border: 0; font-size: 16px; font-weight: 800; cursor: pointer; text-decoration: none;
+    background: linear-gradient(135deg, #8b5cf6, #6d28d9); color: #fff;
+    box-shadow: 0 10px 24px rgba(124,58,237,.4); }
+  .botoes a { background: rgba(51,65,85,.95); box-shadow: none; }
+  .botoes a:active, .botoes button:active { transform: scale(.98); }
+  #rodape { position: absolute; z-index: 1000; top: 12px; left: 50%; transform: translateX(-50%);
+            white-space: nowrap; background: rgba(15,23,42,.85); backdrop-filter: blur(10px);
+            border: 1px solid rgba(148,163,184,.25); color: #e2e8f0; font-size: 14px;
+            font-weight: 800; padding: 9px 16px; border-radius: 999px;
+            box-shadow: 0 10px 26px rgba(0,0,0,.4); }
+  .leaflet-control-attribution { font-size: 10px !important; background: rgba(255,255,255,.75) !important; }
+  .leaflet-top { top: 58px; }
+  .pino { width: 22px; height: 22px; border-radius: 50%; background: #7c3aed;
+          border: 3px solid #fff; box-shadow: 0 0 0 4px rgba(124,58,237,.4), 0 6px 16px rgba(0,0,0,.4); }
+  .pino.alerta { background: #dc2626; box-shadow: 0 0 0 7px rgba(220,38,38,.45); }
 </style>
 </head>
 <body>
 <div id="banner" role="alert"></div>
 
 <div id="fora">
+  <div class="raio">⚡</div>
   <div class="grande">Fora de turno</div>
   <div class="pequeno">Nenhum acompanhamento ativo agora. Quando o turno começar,
   a posição ao vivo aparece aqui automaticamente.</div>
@@ -72,8 +97,7 @@
       <a id="abrirMapa" href="#" target="_blank" rel="noopener noreferrer">Abrir no mapa</a>
     </div>
   </div>
-  <div id="rodape">Esta página atualiza sozinha a cada poucos segundos.<br>
-  Guarde este link só para você: quem tiver o link vê a posição durante o turno.</div>
+  <div id="rodape">⚡ Trovão · ao vivo</div>
 </div>
 
 <script>
