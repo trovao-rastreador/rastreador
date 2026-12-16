@@ -159,7 +159,8 @@
 
   function desenhar(dados) {
     var pos = dados.ultimaPosicao;
-    var emAlerta = dados.estado === 'alerta';
+    var emAlerta = dados.estado === 'alerta' &&
+      !(dados.alerta && dados.alerta.codigo === 'sinal_perdido');
     if (!pos) {
       el.mapa.style.display = 'none';
       el.semMapa.style.display = 'block';
@@ -215,16 +216,16 @@
     el.fora.style.display = 'none';
     el.painel.style.display = 'block';
 
-    var emAlerta = dados.estado === 'alerta';
     var alerta = dados.alerta || {};
+    // Sinal perdido NAO e alerta para a familia: queda de internet
+    // comum nao pode parecer emergencia. Mostra so a ultima posicao
+    // e ha quanto tempo foi, sem banner vermelho.
+    var semSinal = dados.estado === 'alerta' && alerta.codigo === 'sinal_perdido';
+    var emAlerta = dados.estado === 'alerta' && !semSinal;
     if (emAlerta) {
       el.banner.style.display = 'block';
       el.banner.className = 'pulsando';
-      if (alerta.codigo === 'sinal_perdido') {
-        el.banner.textContent = 'ALERTA: SINAL PERDIDO — mostrando a última posição conhecida';
-      } else {
-        el.banner.textContent = 'ALERTA — ' + (alerta.motivo || 'verifique agora');
-      }
+      el.banner.textContent = 'ALERTA — ' + (alerta.motivo || 'verifique agora');
       document.title = 'ALERTA — Trovão ao vivo';
       el.status.textContent = dados.emTurno ? 'Em turno — ALERTA ATIVO' : 'ALERTA ATIVO';
       var detalhes = [];
@@ -240,7 +241,9 @@
       el.banner.style.display = 'none';
       el.detalhes.style.display = 'none';
       document.title = 'Trovão — ao vivo';
-      el.status.textContent = 'Em turno — posição ao vivo';
+      el.status.textContent = semSinal
+        ? 'Em turno — última posição conhecida'
+        : 'Em turno — posição ao vivo';
     }
 
     var pos = dados.ultimaPosicao;
