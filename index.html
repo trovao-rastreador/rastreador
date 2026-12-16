@@ -220,7 +220,9 @@
     // Sinal perdido NAO e alerta para a familia: queda de internet
     // comum nao pode parecer emergencia. Mostra so a ultima posicao
     // e ha quanto tempo foi, sem banner vermelho.
-    var semSinal = dados.estado === 'alerta' && alerta.codigo === 'sinal_perdido';
+    // Publico nao tem aparato de seguranca: nunca mostra alerta.
+    var semSinal = params.get('s') === 'publico' ||
+      (dados.estado === 'alerta' && alerta.codigo === 'sinal_perdido');
     var emAlerta = dados.estado === 'alerta' && !semSinal;
     if (emAlerta) {
       el.banner.style.display = 'block';
