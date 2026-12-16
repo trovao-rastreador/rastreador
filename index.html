@@ -151,18 +151,20 @@
     if (mapa || typeof L === 'undefined') return;
     mapa = L.map('mapa');
     var baseEsri = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
-    camadaRuas = L.tileLayer(baseEsri + 'World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-      maxNativeZoom: 18, maxZoom: 19, attribution: 'Tiles &copy; Esri'
-    });
+    // Ruas bonitas com nomes (CARTO Voyager sobre OpenStreetMap).
+    camadaRuas = L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        subdomains: 'abcd', maxNativeZoom: 19, maxZoom: 19,
+        attribution: '&copy; OpenStreetMap &copy; CARTO'
+      });
     camadaSatelite = L.tileLayer(baseEsri + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', {
       maxNativeZoom: 18, maxZoom: 19, attribution: 'Tiles &copy; Esri'
     });
-    camadaVias = L.tileLayer(baseEsri + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {
-      maxNativeZoom: 18, maxZoom: 19
-    });
-    camadaRotulos = L.tileLayer(baseEsri + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
-      maxNativeZoom: 18, maxZoom: 19
-    });
+    camadaVias = L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png', {
+        subdomains: 'abcd', maxNativeZoom: 19, maxZoom: 19
+      });
+    camadaRotulos = camadaVias;
     camadaRuas.addTo(mapa);
     mapa.setView([lat, lon], 16);
     mapa.on('dragstart', function () { seguir = false; });
@@ -318,12 +320,10 @@
       mapa.removeLayer(camadaRuas);
       camadaSatelite.addTo(mapa);
       camadaVias.addTo(mapa);
-      camadaRotulos.addTo(mapa);
       el.alternarMapa.textContent = 'Ruas';
     } else {
       mapa.removeLayer(camadaSatelite);
       mapa.removeLayer(camadaVias);
-      mapa.removeLayer(camadaRotulos);
       camadaRuas.addTo(mapa);
       el.alternarMapa.textContent = 'Satélite';
     }
