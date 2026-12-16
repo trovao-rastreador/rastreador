@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Trovão — ao vivo</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: #111827; color: #f9fafb; }
+  #banner { display: none; padding: 14px 16px; font-weight: 700; font-size: 17px;
+            background: #b91c1c; color: #fff; text-align: center; line-height: 1.35; }
+  #banner.pulsando { animation: pulso 1.2s ease-in-out infinite; }
+  @keyframes pulso { 0%,100% { background: #b91c1c; } 50% { background: #dc2626; } }
+  #fora { display: none; min-height: 100dvh; align-items: center; justify-content: center;
+          flex-direction: column; gap: 10px; text-align: center; padding: 24px; }
+  #fora .grande { font-size: 30px; font-weight: 700; }
+  #fora .pequeno { color: #9ca3af; font-size: 15px; max-width: 340px; line-height: 1.5; }
+  #painel { display: none; }
+  #mapa { height: 62dvh; width: 100%; background: #1f2937; }
+  #semMapa { display: none; padding: 20px 16px; color: #d1d5db; line-height: 1.5; }
+  #info { padding: 14px 16px 20px; }
+  #status { font-size: 19px; font-weight: 700; margin-bottom: 4px; }
+  #atualizacao { color: #d1d5db; font-size: 16px; margin-bottom: 12px; }
+  #atualizacao.velho { color: #fbbf24; font-weight: 700; }
+  .grade { display: flex; gap: 12px; margin-bottom: 12px; }
+  .cartao { flex: 1; background: #1f2937; border-radius: 12px; padding: 10px 12px; }
+  .cartao .rotulo { color: #9ca3af; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .cartao .valor { font-size: 22px; font-weight: 700; margin-top: 2px; }
+  #detalhes { display: none; background: #450a0a; border: 1px solid #b91c1c; border-radius: 12px;
+              padding: 12px; margin-bottom: 12px; line-height: 1.55; font-size: 15px;
+              white-space: pre-wrap; word-break: break-word; }
+  .botoes { display: flex; gap: 12px; }
+  .botoes a, .botoes button { flex: 1; text-align: center; padding: 13px 10px; border-radius: 12px;
+    border: 0; font-size: 16px; font-weight: 700; cursor: pointer; text-decoration: none;
+    background: #7c3aed; color: #fff; }
+  .botoes a { background: #374151; }
+  #rodape { color: #6b7280; font-size: 13px; text-align: center; padding: 0 16px 18px; line-height: 1.5; }
+  .pino { width: 20px; height: 20px; border-radius: 50%; background: #7c3aed;
+          border: 3px solid #fff; box-shadow: 0 0 0 3px rgba(124,58,237,.45); }
+  .pino.alerta { background: #dc2626; box-shadow: 0 0 0 6px rgba(220,38,38,.45); }
+</style>
+</head>
+<body>
+<div id="banner" role="alert"></div>
+
+<div id="fora">
+  <div class="grande">Fora de turno</div>
+  <div class="pequeno">Nenhum acompanhamento ativo agora. Quando o turno começar,
+  a posição ao vivo aparece aqui automaticamente.</div>
+</div>
+
+<div id="painel">
+  <div id="mapa"></div>
+  <div id="semMapa"></div>
+  <div id="info">
+    <div id="status">Carregando…</div>
+    <div id="atualizacao"></div>
+    <div class="grade">
+      <div class="cartao"><div class="rotulo">Velocidade</div><div class="valor" id="velocidade">—</div></div>
+      <div class="cartao"><div class="rotulo">Bateria</div><div class="valor" id="bateria">—</div></div>
+    </div>
+    <div id="detalhes"></div>
+    <div class="botoes">
+      <button id="centralizar" type="button">Centralizar</button>
+      <a id="abrirMapa" href="#" target="_blank" rel="noopener noreferrer">Abrir no mapa</a>
+    </div>
+  </div>
+  <div id="rodape">Esta página atualiza sozinha a cada poucos segundos.<br>
+  Guarde este link só para você: quem tiver o link vê a posição durante o turno.</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(window.location.search);
+  var servidor = params.get('s') === 'publico'
+    ? 'https://uhnveierzqinlavjewjs.supabase.co/functions/v1/trovao'
+    : 'https://qzhgzjrcmgvteviioozr.supabase.co/functions/v1/trovao';
+  var baseApi = servidor;
+  var token = '';
+  try { token = decodeURIComponent((window.location.hash || '').replace(/^#/, '')); } catch (e) { token = ''; }
+
+  var el = {};
+  ['banner','fora','painel','mapa','semMapa','status','atualizacao','velocidade',
+   'bateria','detalhes','centralizar','abrirMapa'].forEach(function (id) {
+    el[id] = document.getElementById(id);
+  });
+
+  var mapa = null, marcador = null, linha = null, seguir = true, primeiraVez = true;
+  var ultimoSinalEm = null, diferencaRelogio = 0, estadoAtual = null;
+
+  function formatarIdade(seg) {
+    if (seg == null || seg < 0) seg = 0;
+    if (seg < 60) return seg + 's';
+    var min = Math.floor(seg / 60), resto = seg % 60;
+    if (min < 60) return min + 'min ' + resto + 's';
+    var h = Math.floor(min / 60);
+    return h + 'h ' + (min % 60) + 'min';
+  }
+
+  function formatarCorrida(corrida) {
+    if (!corrida) return '';
+    if (typeof corrida === 'string') return corrida;
+    var linhas = [];
+    Object.keys(corrida).forEach(function (k) { linhas.push(k + ': ' + corrida[k]); });
+    return linhas.join('\\n');
+  }
+
+  function mostrarForaDeTurno() {
+    estadoAtual = 'fora_de_turno';
+    el.banner.style.display = 'none';
+    el.painel.style.display = 'none';
+    el.fora.style.display = 'flex';
+    document.title = 'Trovão — fora de turno';
+  }
+
+  function garantirMapa(lat, lon) {
+    if (mapa || typeof L === 'undefined') return;
+    mapa = L.map('mapa');
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(mapa);
+    mapa.setView([lat, lon], 15);
+    mapa.on('dragstart', function () { seguir = false; });
+    setTimeout(function () { mapa.invalidateSize(); }, 100);
+  }
+
+  function desenhar(dados) {
+    var pos = dados.ultimaPosicao;
+    var emAlerta = dados.estado === 'alerta';
+    if (!pos) {
+      el.mapa.style.display = 'none';
+      el.semMapa.style.display = 'block';
+      el.semMapa.textContent = 'Turno iniciado. Aguardando a primeira posição do GPS…';
+      return;
+    }
+    el.abrirMapa.href = 'https://www.google.com/maps?q=' + pos.lat + ',' + pos.lon;
+
+    if (typeof L === 'undefined') {
+      el.mapa.style.display = 'none';
+      el.semMapa.style.display = 'block';
+      el.semMapa.textContent = 'Mapa não carregou (internet?). Última posição: ' +
+        pos.lat + ', ' + pos.lon + ' — use o botão "Abrir no mapa".';
+      return;
+    }
+    el.mapa.style.display = 'block';
+    el.semMapa.style.display = 'none';
+    garantirMapa(pos.lat, pos.lon);
+    if (!mapa) return;
+
+    var icone = L.divIcon({
+      className: '',
+      html: '<div class="pino' + (emAlerta ? ' alerta' : '') + '"></div>',
+      iconSize: [20, 20], iconAnchor: [10, 10]
+    });
+    if (!marcador) marcador = L.marker([pos.lat, pos.lon], { icon: icone }).addTo(mapa);
+    else { marcador.setLatLng([pos.lat, pos.lon]); marcador.setIcon(icone); }
+
+    var pontos = (dados.rastro || []).map(function (p) { return [p.lat, p.lon]; });
+    pontos.push([pos.lat, pos.lon]);
+    if (!linha) {
+      linha = L.polyline(pontos, { color: emAlerta ? '#dc2626' : '#7c3aed', weight: 5 }).addTo(mapa);
+    } else {
+      linha.setLatLngs(pontos);
+      linha.setStyle({ color: emAlerta ? '#dc2626' : '#7c3aed' });
+    }
+
+    if (primeiraVez && pontos.length > 1) {
+      mapa.fitBounds(linha.getBounds(), { padding: [30, 30] });
+      primeiraVez = false;
+    } else if (seguir) {
+      mapa.panTo([pos.lat, pos.lon]);
+      primeiraVez = false;
+    }
+  }
+
+  function aplicar(dados) {
+    if (dados.servidorAgora) diferencaRelogio = dados.servidorAgora - Date.now();
+    if (dados.estado === 'fora_de_turno') { mostrarForaDeTurno(); return; }
+
+    estadoAtual = dados.estado;
+    ultimoSinalEm = dados.ultimoSinalEm || null;
+    el.fora.style.display = 'none';
+    el.painel.style.display = 'block';
+
+    var emAlerta = dados.estado === 'alerta';
+    var alerta = dados.alerta || {};
+    if (emAlerta) {
+      el.banner.style.display = 'block';
+      el.banner.className = 'pulsando';
+      if (alerta.codigo === 'sinal_perdido') {
+        el.banner.textContent = 'ALERTA: SINAL PERDIDO — mostrando a última posição conhecida';
+      } else {
+        el.banner.textContent = 'ALERTA — ' + (alerta.motivo || 'verifique agora');
+      }
+      document.title = 'ALERTA — Trovão ao vivo';
+      el.status.textContent = dados.emTurno ? 'Em turno — ALERTA ATIVO' : 'ALERTA ATIVO';
+      var detalhes = [];
+      if (alerta.evento) detalhes.push('Evento: ' + alerta.evento);
+      var corrida = formatarCorrida(alerta.corrida);
+      if (corrida) detalhes.push('Corrida:\\n' + corrida);
+      if (alerta.desdeEm) {
+        detalhes.push('Alerta desde: ' + new Date(alerta.desdeEm).toLocaleString('pt-BR'));
+      }
+      el.detalhes.textContent = detalhes.join('\\n\\n');
+      el.detalhes.style.display = detalhes.length ? 'block' : 'none';
+    } else {
+      el.banner.style.display = 'none';
+      el.detalhes.style.display = 'none';
+      document.title = 'Trovão — ao vivo';
+      el.status.textContent = 'Em turno — posição ao vivo';
+    }
+
+    var pos = dados.ultimaPosicao;
+    el.velocidade.textContent =
+      pos && pos.velocidadeKmh != null ? Math.round(pos.velocidadeKmh) + ' km/h' : '—';
+    el.bateria.textContent =
+      pos && pos.bateria != null ? pos.bateria + '%' : '—';
+
+    desenhar(dados);
+    atualizarIdade();
+  }
+
+  function atualizarIdade() {
+    if (estadoAtual === 'fora_de_turno' || !ultimoSinalEm) return;
+    var seg = Math.max(0, Math.round((Date.now() + diferencaRelogio - ultimoSinalEm) / 1000));
+    el.atualizacao.textContent = 'Última atualização há ' + formatarIdade(seg);
+    el.atualizacao.className = seg > 120 ? 'velho' : '';
+  }
+
+  // Economia de chamadas (plano grátis): o celular manda posição a cada 30s,
+  // então buscar a cada 5s só gastava cota sem mostrar nada novo.
+  // Alerta continua rápido (5s); em turno 15s; fora de turno ou aba
+  // escondida 60s. Voltar pra aba busca na hora.
+  var timerBusca = null;
+  function intervaloBusca() {
+    if (estadoAtual === 'alerta') return document.hidden ? 15000 : 5000;
+    if (document.hidden || estadoAtual === 'fora_de_turno' || !estadoAtual) return 60000;
+    return 15000;
+  }
+  function agendarBusca() {
+    if (timerBusca) clearTimeout(timerBusca);
+    timerBusca = setTimeout(buscar, intervaloBusca());
+  }
+  function buscar() {
+    fetch(baseApi + '/api/estado/' + encodeURIComponent(token), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(aplicar)
+      .catch(function () {
+        if (estadoAtual !== 'fora_de_turno') {
+          el.status.textContent = 'Sem conexão com o servidor — tentando de novo…';
+        }
+      })
+      .then(agendarBusca, agendarBusca);
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) buscar();
+  });
+
+  el.centralizar.addEventListener('click', function () {
+    seguir = true;
+    if (mapa && marcador) mapa.panTo(marcador.getLatLng());
+  });
+
+  buscar();
+  setInterval(atualizarIdade, 1000);
+})();
+</script>
+</body>
+</html>
