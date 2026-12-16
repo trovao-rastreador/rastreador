@@ -83,6 +83,7 @@
 
 <div id="painel">
   <div id="mapa"></div>
+  <iframe id="mapaGoogle" title="Mapa" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;border:0;z-index:2"></iframe>
   <div id="semMapa"></div>
   <div id="info">
     <div id="status">Carregando…</div>
@@ -114,7 +115,7 @@
 
   var el = {};
   ['banner','fora','painel','mapa','semMapa','status','atualizacao','velocidade',
-   'bateria','detalhes','centralizar','alternarMapa','abrirMapa'].forEach(function (id) {
+   'bateria','detalhes','centralizar','alternarMapa','abrirMapa','mapaGoogle'].forEach(function (id) {
     el[id] = document.getElementById(id);
   });
 
@@ -181,6 +182,15 @@
       return;
     }
     el.abrirMapa.href = 'https://www.google.com/maps?q=' + pos.lat + ',' + pos.lon;
+    if (!modoSatelite && el.mapaGoogle) {
+      var nova = pos.lat.toFixed(3) + ',' + pos.lon.toFixed(3);
+      if ((el.mapaGoogle.dataset.pos || '') !== nova) {
+        el.mapaGoogle.dataset.pos = nova;
+        el.mapaGoogle.src = 'https://maps.google.com/maps?q=' +
+          pos.lat + ',' + pos.lon + '&z=16&output=embed';
+      }
+      el.mapaGoogle.style.display = 'block';
+    }
 
     if (typeof L === 'undefined') {
       el.mapa.style.display = 'none';
@@ -316,6 +326,7 @@
     if (!mapa) return;
     modoSatelite = !modoSatelite;
     if (modoSatelite) {
+      if (el.mapaGoogle) el.mapaGoogle.style.display = 'none';
       mapa.removeLayer(camadaRuas);
       camadaSatelite.addTo(mapa);
       camadaVias.addTo(mapa);
@@ -324,6 +335,7 @@
       mapa.removeLayer(camadaSatelite);
       mapa.removeLayer(camadaVias);
       camadaRuas.addTo(mapa);
+      if (el.mapaGoogle) { el.mapaGoogle.dataset.pos = ''; el.mapaGoogle.style.display = 'block'; }
       el.alternarMapa.textContent = 'Satélite';
     }
     if (marcador) marcador.bringToFront();
