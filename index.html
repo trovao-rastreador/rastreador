@@ -270,7 +270,7 @@
     if (mapa && marcador) mapa.panTo(marcador.getLatLng());
   });
 
-  buscar();
+  if (!token) { mostrarForaDeTurno(); } else { buscar(); }
   setInterval(atualizarIdade, 1000);
 })();
 </script>
