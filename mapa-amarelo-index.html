@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Trovão — ao vivo</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html,body { height: 100%; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: #f4f1e7; color: #111; overflow: hidden; }
+  #banner { display: none; position: fixed; inset: 0 0 auto 0; z-index: 30;
+            padding: 16px; font-weight: 800; font-size: 18px; background: #b91c1c;
+            color: #fff; text-align: center; line-height: 1.35;
+            box-shadow: 0 10px 30px rgba(185,28,28,.5); }
+  #banner.pulsando { animation: pulso 1.2s ease-in-out infinite; }
+  @keyframes pulso { 0%,100% { background: #b91c1c; } 50% { background: #ef4444; } }
+  #fora { display: none; min-height: 100dvh; align-items: center; justify-content: center;
+          flex-direction: column; gap: 14px; text-align: center; padding: 24px;
+          background: radial-gradient(600px 400px at 50% 30%, rgba(124,58,237,.35), transparent 70%), #0b0f1a; color:#f8fafc; }
+  #fora .raio { font-size: 64px; filter: drop-shadow(0 8px 24px rgba(250,204,21,.45)); }
+  #fora .grande { font-size: 34px; font-weight: 800; letter-spacing: -.02em; }
+  #fora .pequeno { color: #94a3b8; font-size: 16px; max-width: 340px; line-height: 1.55; }
+  #painel { display: none; height: 100dvh; position: relative; }
+  #mapa { position: absolute; inset: 0; background: #f4f1e7; }
+  #semMapa { display: none; position: absolute; inset: 0; z-index: 5; padding: 96px 20px 20px;
+             color: #334155; line-height: 1.55; background: #f4f1e7; font-size:17px; }
+  /* Um botão só, como ele pediu: nada poluindo o mapa */
+  #btnOpcoes { position: absolute; z-index: 10; top: 14px; right: 14px; width: 52px; height: 52px;
+    border-radius: 14px; border: 1px solid rgba(0,0,0,.25); background: rgba(255,255,255,.95);
+    font-size: 28px; font-weight: 900; color: #111; cursor: pointer;
+    box-shadow: 0 6px 20px rgba(0,0,0,.25); line-height: 1; }
+  /* Faixinha de baixo: rua + velocidade (0 km/h parado) */
+  #faixa { position: absolute; z-index: 10; left: 10px; right: 10px; bottom: 10px;
+    background: rgba(15,23,42,.92); color: #fff; border-radius: 18px; padding: 12px 16px;
+    box-shadow: 0 14px 36px rgba(0,0,0,.4); }
+  #linhaRua { display: flex; align-items: baseline; gap: 10px; }
+  #rua { font-size: 19px; font-weight: 800; color: #fde68a; flex: 1; min-width: 0;
+         white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #velocidade { font-size: 24px; font-weight: 900; white-space: nowrap; }
+  #linhaBaixo { display: flex; gap: 12px; margin-top: 3px; font-size: 13.5px; color: #cbd5e1; }
+  #status { font-weight: 800; color: #4ade80; }
+  #status.alertaTxt { color: #f87171; }
+  #atualizacao.velho { color: #fbbf24; font-weight: 700; }
+  #gpsFraco { display: none; margin-top: 8px; background: rgba(69,26,3,.95); border: 1px solid #f59e0b;
+    color: #fde68a; border-radius: 12px; padding: 9px 12px; font-size: 14.5px; font-weight: 700; line-height: 1.4; }
+  #detalhes { display: none; margin-top: 8px; background: rgba(69,10,10,.95); border: 1px solid #ef4444;
+    border-radius: 12px; padding: 10px 12px; line-height: 1.5; font-size: 15px;
+    white-space: pre-wrap; word-break: break-word; }
+  #seloAproximado { display: none; position: absolute; z-index: 10; top: 14px; left: 50%;
+    transform: translateX(-50%); white-space: nowrap; background: rgba(69,26,3,.94);
+    border: 1px solid #f59e0b; color: #fde68a; font-size: 14px; font-weight: 800;
+    padding: 7px 14px; border-radius: 999px; box-shadow: 0 10px 26px rgba(0,0,0,.35); }
+  #folha { display: none; position: absolute; z-index: 20; left: 12px; right: 12px; bottom: 12px;
+    background: rgba(15,23,42,.97); color: #fff; border-radius: 22px; padding: 16px;
+    box-shadow: 0 18px 44px rgba(0,0,0,.55); max-height: 74dvh; overflow: auto; }
+  #folha h2 { margin: 0 0 10px; font-size: 19px; }
+  #folha .opcao { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left;
+    padding: 14px; margin-bottom: 8px; border-radius: 14px; border: 1px solid rgba(148,163,184,.3);
+    background: rgba(30,41,59,.95); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer;
+    text-decoration: none; }
+  #folha .opcao .marca { margin-left: auto; color: #4ade80; font-weight: 900; }
+  #folha input[type=checkbox] { width: 22px; height: 22px; accent-color: #7c3aed; }
+  #fecharFolha { width: 100%; padding: 14px; border: 0; border-radius: 14px; margin-top: 6px;
+    background: linear-gradient(135deg, #8b5cf6, #6d28d9); color: #fff; font-size: 16px;
+    font-weight: 800; cursor: pointer; }
+  #reguaBar { display: none; position: absolute; z-index: 20; left: 12px; right: 12px; top: 76px;
+    background: rgba(69,26,3,.96); border: 1px solid #f59e0b; border-radius: 18px;
+    padding: 12px 14px; color: #fff; box-shadow: 0 14px 34px rgba(0,0,0,.5); }
+  #reguaTexto { font-size: 17px; font-weight: 800; margin-bottom: 10px; }
+  #reguaBar .linhaBtns { display: flex; gap: 8px; }
+  #reguaBar button { flex: 1; padding: 11px 6px; border: 0; border-radius: 12px; font-size: 15px;
+    font-weight: 800; cursor: pointer; background: #f59e0b; color: #1c1005; }
+  #reguaBar button.sec { background: rgba(51,65,85,.95); color: #fff; }
+  .pino { width: 22px; height: 22px; border-radius: 50%; background: #7c3aed;
+          border: 3px solid #fff; box-shadow: 0 0 0 4px rgba(124,58,237,.4), 0 6px 16px rgba(0,0,0,.4); }
+  .pino.alerta { background: #dc2626; box-shadow: 0 0 0 7px rgba(220,38,38,.45); }
+  .maplibregl-ctrl-attrib { font-size: 10px; }
+  .maplibregl-ctrl-scale { background: rgba(255,255,255,.85); font-weight: 700; color: #111; }
+</style>
+</head>
+<body>
+<div id="banner" role="alert"></div>
+
+<div id="fora">
+  <div class="raio">⚡</div>
+  <div class="grande">Fora de turno</div>
+  <div class="pequeno">Nenhum acompanhamento ativo agora. Quando o turno começar,
+  a posição ao vivo aparece aqui automaticamente.</div>
+</div>
+
+<div id="painel">
+  <div id="mapa"></div>
+  <div id="semMapa"></div>
+  <button id="btnOpcoes" type="button" aria-label="Opções">⋮</button>
+  <div id="seloAproximado"></div>
+  <div id="reguaBar">
+    <div id="reguaTexto">Régua: toque no mapa para marcar os pontos.</div>
+    <div class="linhaBtns">
+      <button id="reguaDesfazer" class="sec" type="button">Desfazer</button>
+      <button id="reguaLimpar" class="sec" type="button">Limpar</button>
+      <button id="reguaFechar" type="button">Fechar régua</button>
+    </div>
+  </div>
+  <div id="folha" role="dialog" aria-label="Opções do mapa"></div>
+  <div id="faixa">
+    <div id="linhaRua"><div id="rua">📍 …</div><div id="velocidade">—</div></div>
+    <div id="linhaBaixo">
+      <span id="status">Carregando…</span>
+      <span id="atualizacao"></span>
+      <span id="bateria"></span>
+    </div>
+    <div id="gpsFraco"></div>
+    <div id="detalhes"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var params = new URLSearchParams(window.location.search);
+  var previa = params.get('previa') === '1'; // prova local, sem servidor
+  var servidor = params.get('s') === 'publico'
+    ? 'https://uhnveierzqinlavjewjs.supabase.co/functions/v1/trovao'
+    : 'https://qzhgzjrcmgvteviioozr.supabase.co/functions/v1/trovao';
+  var token = '';
+  try { token = decodeURIComponent((window.location.hash || '').replace(/^#/, '')); } catch (e) { token = ''; }
+
+  var el = {};
+  ['banner','fora','painel','mapa','semMapa','status','atualizacao','velocidade','bateria',
+   'gpsFraco','seloAproximado','detalhes','rua','btnOpcoes','folha','reguaBar','reguaTexto',
+   'reguaDesfazer','reguaLimpar','reguaFechar'].forEach(function (id) {
+    el[id] = document.getElementById(id);
+  });
+
+  var mapa = null, marcador = null, seguir = true, primeiraVez = true, mapaPronto = false;
+  var pendente = null; // ultimo dado, desenhado quando o estilo carregar
+  var satelite = false, mostrarRastro = true, mostrarHalo = true;
+  var reguaAtiva = false, reguaPontos = [];
+  var ultimoSinalEm = null, diferencaRelogio = 0, estadoAtual = null, ultimaPos = null;
+
+  /* ===== Estilo amarelo do print que ele aprovou (2026-12-22) =====
+     Dados OpenStreetMap via OpenFreeMap (vetor gratis, sem chave),
+     desenho NOSSO por cima do estilo Liberty: vias principais amarelas
+     e grossas, secundarias amarelo-claro, ruas claras com contorno,
+     predios cinza/rosado, agua azul, parque verde, nomes grandes.
+     Nenhum tile/desenho do mapz copiado; o link que ele manda abre
+     ESTA pagina, nao o site do mapz. */
+  function larguraVia(base) {
+    return ['interpolate', ['exponential', 1.5], ['zoom'],
+      10, base * 0.25, 13, base * 0.55, 16, base, 18, base * 1.7, 20, base * 2.6];
+  }
+  function pintarEstilo(estilo) {
+    estilo.layers.forEach(function (cam) {
+      var id = cam.id || '';
+      cam.paint = cam.paint || {};
+      if (cam.type === 'background') cam.paint['background-color'] = '#f4f1e7';
+      else if (id.indexOf('water') === 0 && cam.type === 'fill') cam.paint['fill-color'] = '#a9cdea';
+      else if (id.indexOf('waterway') === 0) cam.paint['line-color'] = '#a9cdea';
+      else if (id === 'park' || id.indexOf('landcover_wood') === 0 ||
+               id.indexOf('landcover_grass') === 0 || id.indexOf('landuse_pitch') === 0) {
+        if (cam.type === 'fill') { cam.paint['fill-color'] = '#cde8b8'; cam.paint['fill-opacity'] = 0.9; }
+      }
+      else if (id.indexOf('building') === 0 && cam.type === 'fill') {
+        cam.paint['fill-color'] = '#e2d9ce';
+        cam.paint['fill-outline-color'] = '#c4bcad';
+        if (cam.minzoom == null || cam.minzoom > 13) cam.minzoom = 13;
+      }
+      else if (cam['source-layer'] === 'transportation' && cam.type === 'line') {
+        var casing = /casing|outline/.test(id);
+        var classe = /motorway|trunk|primary/.test(id) ? 'principal'
+          : /secondary/.test(id) ? 'secundaria'
+          : /tertiary/.test(id) ? 'terciaria'
+          : /path|footway|pedestrian|cycleway|steps|track/.test(id) ? 'trilha' : 'rua';
+        var cor = { principal: '#ffd400', secundaria: '#ffe880', terciaria: '#fff3a6',
+                    rua: '#fffcf0', trilha: '#ffffff' }[classe];
+        var borda = { principal: '#c49e00', secundaria: '#d4c064', terciaria: '#d6c682',
+                      rua: '#cdc6b6', trilha: '#dcd6c8' }[classe];
+        var larg = { principal: 15, secundaria: 11, terciaria: 10, rua: 8, trilha: 3 }[classe];
+        cam.paint['line-color'] = casing ? borda : cor;
+        cam.paint['line-width'] = larguraVia(casing ? larg + 2.2 : larg);
+        cam.paint['line-opacity'] = 1;
+        delete cam.paint['line-dasharray'];
+      }
+      else if (cam.type === 'symbol') {
+        // Nomes grandes ao longo da rua, como no print
+        if (/highway|road|street/.test(id)) {
+          cam.layout = cam.layout || {};
+          cam.layout['text-size'] = ['interpolate', ['linear'], ['zoom'],
+            13, 11, 15, 13.5, 16, 15.5, 18, 18];
+          cam.paint['text-color'] = '#191919';
+          cam.paint['text-halo-color'] = 'rgba(255,250,225,.9)';
+          cam.paint['text-halo-width'] = 1.6;
+        } else if (/place|city|town|suburb|neighbourhood|village/.test(id)) {
+          cam.paint['text-color'] = '#111111';
+          cam.paint['text-halo-color'] = 'rgba(255,252,240,.85)';
+          cam.paint['text-halo-width'] = 1.8;
+        }
+      }
+    });
+    // Satelite (Esri) escondido, liga no menu; rotulos do vetor ficam por cima
+    estilo.sources.sateliteEsri = { type: 'raster', tileSize: 256,
+      tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+      attribution: 'Tiles &copy; Esri' };
+    var primeiroSimbolo = estilo.layers.findIndex(function (c) { return c.type === 'symbol'; });
+    estilo.layers.splice(primeiroSimbolo < 0 ? estilo.layers.length : primeiroSimbolo, 0,
+      { id: 'satelite-esri', type: 'raster', source: 'sateliteEsri',
+        layout: { visibility: 'none' } });
+    return estilo;
+  }
+  function estiloReserva() {
+    // Se o vetor nao carregar: OSM raster simples, mapa nunca fica em branco
+    return { version: 8,
+      sources: { osm: { type: 'raster', tileSize: 256,
+        tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+        attribution: '&copy; OpenStreetMap' } },
+      layers: [{ id: 'osm', type: 'raster', source: 'osm' }] };
+  }
+
+  function circuloGeoJSON(lat, lon, raioM) {
+    // Halo = raio REAL do fix (meta 5 m, nunca fingir 5 m)
+    var pts = [], dLat = raioM / 111320, dLon = raioM / (111320 * Math.cos(lat * Math.PI / 180));
+    for (var i = 0; i <= 48; i++) {
+      var a = i / 48 * 2 * Math.PI;
+      pts.push([lon + dLon * Math.cos(a), lat + dLat * Math.sin(a)]);
+    }
+    return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [pts] }, properties: {} };
+  }
+  function linhaGeoJSON(pontos) {
+    return { type: 'Feature', geometry: { type: 'LineString', coordinates: pontos }, properties: {} };
+  }
+  function vazio() { return { type: 'FeatureCollection', features: [] }; }
+
+  function garantirMapa(lat, lon) {
+    if (mapa || typeof maplibregl === 'undefined') return;
+    mapa = new maplibregl.Map({
+      container: 'mapa', center: [lon, lat], zoom: 17, maxZoom: 20,
+      attributionControl: { compact: true }
+    });
+    mapa.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 90 }), 'bottom-left');
+    mapa.on('dragstart', function () { seguir = false; });
+    mapa.on('click', function (ev) {
+      if (reguaAtiva) adicionarPontoRegua([ev.lngLat.lng, ev.lngLat.lat]);
+    });
+    fetch('https://tiles.openfreemap.org/styles/liberty')
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(pintarEstilo)
+      .catch(function () { return estiloReserva(); })
+      .then(function (estilo) {
+        mapa.setStyle(estilo);
+        mapa.once('styledata', function () {
+          mapa.addSource('halo', { type: 'geojson', data: vazio() });
+          mapa.addLayer({ id: 'halo-fill', type: 'fill', source: 'halo',
+            paint: { 'fill-color': '#ef4444', 'fill-opacity': 0.18 } });
+          mapa.addLayer({ id: 'halo-linha', type: 'line', source: 'halo',
+            paint: { 'line-color': '#ef4444', 'line-width': 2 } });
+          mapa.addSource('rastro', { type: 'geojson', data: vazio() });
+          mapa.addLayer({ id: 'rastro-linha', type: 'line', source: 'rastro',
+            layout: { 'line-cap': 'round', 'line-join': 'round' },
+            paint: { 'line-color': '#7c3aed', 'line-width': 5 } });
+          mapa.addSource('regua', { type: 'geojson', data: vazio() });
+          mapa.addLayer({ id: 'regua-linha', type: 'line', source: 'regua',
+            paint: { 'line-color': '#f59e0b', 'line-width': 4, 'line-dasharray': [2, 1.5] } });
+          mapa.addLayer({ id: 'regua-pontos', type: 'circle', source: 'regua',
+            paint: { 'circle-radius': 7, 'circle-color': '#f59e0b',
+                     'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3 } });
+          mapaPronto = true;
+          if (pendente) { var d = pendente; pendente = null; desenhar(d); }
+          atualizarRegua();
+        });
+      });
+  }
+
+  function desenhar(dados) {
+    var pos = dados.ultimaPosicao;
+    var emAlerta = dados.estado === 'alerta' &&
+      !(dados.alerta && dados.alerta.codigo === 'sinal_perdido');
+    if (!pos) {
+      el.semMapa.style.display = 'block';
+      el.semMapa.textContent = 'Turno iniciado. Aguardando a primeira posição do GPS…';
+      return;
+    }
+    ultimaPos = pos;
+    if (typeof maplibregl === 'undefined') {
+      el.semMapa.style.display = 'block';
+      el.semMapa.textContent = 'Mapa não carregou (internet?). Última posição: ' +
+        pos.lat + ', ' + pos.lon + ' — abra Opções (⋮) e toque em "Abrir no Google".';
+      return;
+    }
+    el.semMapa.style.display = 'none';
+    garantirMapa(pos.lat, pos.lon);
+    if (!mapa) return;
+    if (!mapaPronto) { pendente = dados; return; }
+
+    if (!marcador) {
+      var div = document.createElement('div');
+      div.className = 'pino' + (emAlerta ? ' alerta' : '');
+      marcador = new maplibregl.Marker({ element: div }).setLngLat([pos.lon, pos.lat]).addTo(mapa);
+    } else {
+      marcador.setLngLat([pos.lon, pos.lat]);
+      marcador.getElement().className = 'pino' + (emAlerta ? ' alerta' : '');
+    }
+    var prec = (typeof pos.precisaoM === 'number' && pos.precisaoM >= 0) ? pos.precisaoM : null;
+    mapa.getSource('halo').setData(prec != null && mostrarHalo
+      ? circuloGeoJSON(pos.lat, pos.lon, prec) : vazio());
+    var pontos = (dados.rastro || []).map(function (p) { return [p.lon, p.lat]; });
+    pontos.push([pos.lon, pos.lat]);
+    mapa.getSource('rastro').setData(mostrarRastro && pontos.length > 1
+      ? linhaGeoJSON(pontos) : vazio());
+    mapa.setPaintProperty('rastro-linha', 'line-color', emAlerta ? '#dc2626' : '#7c3aed');
+
+    if (primeiraVez && pontos.length > 1) {
+      var b = new maplibregl.LngLatBounds(pontos[0], pontos[0]);
+      pontos.forEach(function (p) { b.extend(p); });
+      mapa.fitBounds(b, { padding: 40, maxZoom: 18 });
+      primeiraVez = false;
+    } else if (seguir) {
+      mapa.easeTo({ center: [pos.lon, pos.lat], duration: 600 });
+      primeiraVez = false;
+    }
+  }
+
+  function formatarIdade(seg) {
+    if (seg == null || seg < 0) seg = 0;
+    if (seg < 60) return seg + 's';
+    var min = Math.floor(seg / 60), resto = seg % 60;
+    if (min < 60) return min + 'min ' + resto + 's';
+    return Math.floor(min / 60) + 'h ' + (min % 60) + 'min';
+  }
+  function formatarCorrida(corrida) {
+    if (!corrida) return '';
+    if (typeof corrida === 'string') return corrida;
+    return Object.keys(corrida).map(function (k) { return k + ': ' + corrida[k]; }).join('\n');
+  }
+  function mostrarForaDeTurno() {
+    estadoAtual = 'fora_de_turno';
+    el.banner.style.display = 'none';
+    el.painel.style.display = 'none';
+    el.fora.style.display = 'flex';
+    document.title = 'Trovão — fora de turno';
+  }
+
+  function aplicar(dados) {
+    if (dados.servidorAgora) diferencaRelogio = dados.servidorAgora - Date.now();
+    if (dados.estado === 'fora_de_turno') { mostrarForaDeTurno(); return; }
+    estadoAtual = dados.estado;
+    ultimoSinalEm = dados.ultimoSinalEm || null;
+    el.fora.style.display = 'none';
+    el.painel.style.display = 'block';
+
+    var alerta = dados.alerta || {};
+    // Sinal perdido NAO e alerta para a familia; publico nunca mostra alerta
+    var semSinal = params.get('s') === 'publico' ||
+      (dados.estado === 'alerta' && alerta.codigo === 'sinal_perdido');
+    var emAlerta = dados.estado === 'alerta' && !semSinal;
+    el.status.className = emAlerta ? 'alertaTxt' : '';
+    if (emAlerta) {
+      el.banner.style.display = 'block';
+      el.banner.className = 'pulsando';
+      el.banner.textContent = 'ALERTA — ' + (alerta.motivo || 'verifique agora');
+      document.title = 'ALERTA — Trovão ao vivo';
+      el.status.textContent = '● ALERTA ATIVO';
+      var detalhes = [];
+      if (alerta.evento) detalhes.push('Evento: ' + alerta.evento);
+      var corrida = formatarCorrida(alerta.corrida);
+      if (corrida) detalhes.push('Corrida:\n' + corrida);
+      if (alerta.desdeEm) detalhes.push('Alerta desde: ' +
+        new Date(alerta.desdeEm).toLocaleString('pt-BR'));
+      el.detalhes.textContent = detalhes.join('\n\n');
+      el.detalhes.style.display = detalhes.length ? 'block' : 'none';
+    } else {
+      el.banner.style.display = 'none';
+      el.detalhes.style.display = 'none';
+      document.title = 'Trovão — ao vivo';
+      el.status.textContent = semSinal ? '● Última posição conhecida' : '● Ao vivo';
+    }
+
+    var pos = dados.ultimaPosicao;
+    // Parado = 0 km/h (o app so manda movimento com prova de deslocamento)
+    el.velocidade.textContent =
+      pos && pos.velocidadeKmh != null ? Math.round(pos.velocidadeKmh) + ' km/h' : '—';
+    el.bateria.textContent = pos && pos.bateria != null ? '🔋 ' + pos.bateria + '%' : '';
+    var precM = pos && typeof pos.precisaoM === 'number' ? pos.precisaoM : null;
+    if (precM != null && precM > 5) {
+      el.gpsFraco.style.display = 'block';
+      el.gpsFraco.textContent = 'Sinal de GPS fraco — precisão atual de ' +
+        Math.round(precM) + ' m. A posição pode estar dentro do círculo vermelho.';
+      el.seloAproximado.style.display = 'block';
+      el.seloAproximado.textContent = 'Aproximado · ±' + Math.round(precM) + ' m';
+    } else {
+      el.gpsFraco.style.display = 'none';
+      el.seloAproximado.style.display = 'none';
+    }
+    var ruaOficial = dados.ruaOficial || (pos && pos.ruaOficial) || null;
+    var rua = ruaOficial || dados.rua || (pos && pos.rua) || null;
+    el.rua.textContent = '📍 ' + (rua || 'Posição ao vivo') +
+      (ruaOficial ? ' · nome oficial IBGE' : '');
+    desenhar(dados);
+    atualizarIdade();
+  }
+
+  function atualizarIdade() {
+    if (estadoAtual === 'fora_de_turno' || !ultimoSinalEm) return;
+    var seg = Math.max(0, Math.round((Date.now() + diferencaRelogio - ultimoSinalEm) / 1000));
+    el.atualizacao.textContent = 'há ' + formatarIdade(seg);
+    el.atualizacao.className = seg > 120 ? 'velho' : '';
+  }
+
+  // Economia de chamadas (plano gratis): alerta 5s, turno 15s, fora/escondida 60s
+  var timerBusca = null;
+  function intervaloBusca() {
+    if (estadoAtual === 'alerta') return document.hidden ? 15000 : 5000;
+    if (document.hidden || estadoAtual === 'fora_de_turno' || !estadoAtual) return 60000;
+    return 15000;
+  }
+  function agendarBusca() {
+    if (timerBusca) clearTimeout(timerBusca);
+    timerBusca = setTimeout(buscar, intervaloBusca());
+  }
+  function buscar() {
+    fetch(servidor + '/api/estado/' + encodeURIComponent(token), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(aplicar)
+      .catch(function () {
+        if (estadoAtual !== 'fora_de_turno') el.status.textContent = '● Sem conexão — tentando…';
+      })
+      .then(agendarBusca, agendarBusca);
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && !previa) buscar();
+  });
+
+  /* ===== Menu do botão único ===== */
+  function fecharFolha() { el.folha.style.display = 'none'; }
+  function abrirFolha(modo) {
+    var h = '';
+    if (modo === 'camadas') {
+      h = '<h2>Camadas</h2>' +
+        '<label class="opcao"><input type="checkbox" id="camRastro"' +
+          (mostrarRastro ? ' checked' : '') + '> Rastro do caminho</label>' +
+        '<label class="opcao"><input type="checkbox" id="camHalo"' +
+          (mostrarHalo ? ' checked' : '') + '> Círculo da precisão (halo)</label>';
+    } else {
+      h = '<h2>Opções</h2>' +
+        '<button class="opcao" type="button" id="opCentralizar">Centralizar em mim</button>' +
+        '<button class="opcao" type="button" id="opMapa">Mapa de ruas (amarelo)' +
+          (!satelite ? '<span class="marca">✓ usando</span>' : '') + '</button>' +
+        '<button class="opcao" type="button" id="opSatelite">Satélite' +
+          (satelite ? '<span class="marca">✓ usando</span>' : '') + '</button>' +
+        '<button class="opcao" type="button" id="opRegua">Régua (medir distância)</button>' +
+        '<button class="opcao" type="button" id="opCamadas">Camadas</button>' +
+        (ultimaPos ? '<a class="opcao" target="_blank" rel="noopener noreferrer" href="' +
+          'https://www.google.com/maps?q=' + ultimaPos.lat + ',' + ultimaPos.lon +
+          '">Abrir no Google</a>' : '');
+    }
+    h += '<button id="fecharFolha" type="button">Fechar</button>';
+    el.folha.innerHTML = h;
+    el.folha.style.display = 'block';
+    document.getElementById('fecharFolha').addEventListener('click', fecharFolha);
+    function ligar(id, fn) { var b = document.getElementById(id); if (b) b.addEventListener('click', fn); }
+    ligar('opCentralizar', function () {
+      seguir = true; fecharFolha();
+      if (mapa && ultimaPos) mapa.easeTo({ center: [ultimaPos.lon, ultimaPos.lat], zoom: 17 });
+    });
+    ligar('opMapa', function () { trocarSatelite(false); abrirFolha('opcoes'); });
+    ligar('opSatelite', function () { trocarSatelite(true); abrirFolha('opcoes'); });
+    ligar('opRegua', function () { fecharFolha(); alternarRegua(); });
+    ligar('opCamadas', function () { abrirFolha('camadas'); });
+    var cr = document.getElementById('camRastro'), ch = document.getElementById('camHalo');
+    if (cr) cr.addEventListener('change', function () {
+      mostrarRastro = cr.checked; if (pendente == null && ultimaPos) redesenharUltimo();
+    });
+    if (ch) ch.addEventListener('change', function () {
+      mostrarHalo = ch.checked; redesenharUltimo();
+    });
+  }
+  var ultimoDados = null;
+  function redesenharUltimo() { if (ultimoDados) desenhar(ultimoDados); }
+  var aplicarOriginal = aplicar;
+  aplicar = function (dados) { ultimoDados = dados; aplicarOriginal(dados); };
+  function trocarSatelite(ligarSat) {
+    satelite = ligarSat;
+    if (mapa && mapaPronto && mapa.getLayer('satelite-esri')) {
+      mapa.setLayoutProperty('satelite-esri', 'visibility', satelite ? 'visible' : 'none');
+    }
+  }
+  el.btnOpcoes.addEventListener('click', function () { abrirFolha('opcoes'); });
+
+  /* ===== Régua ===== */
+  function distanciaM(a, b) {
+    var R = 6371000, dLat = (b[1] - a[1]) * Math.PI / 180, dLon = (b[0] - a[0]) * Math.PI / 180;
+    var s = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(a[1] * Math.PI / 180) * Math.cos(b[1] * Math.PI / 180) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.asin(Math.sqrt(s));
+  }
+  function atualizarRegua() {
+    var total = 0;
+    for (var i = 1; i < reguaPontos.length; i++) total += distanciaM(reguaPontos[i - 1], reguaPontos[i]);
+    el.reguaTexto.textContent = reguaPontos.length < 2
+      ? 'Régua: toque no mapa para marcar os pontos.'
+      : '📏 Distância: ' + (total < 1000 ? Math.round(total) + ' m'
+          : (total / 1000).toFixed(2).replace('.', ',') + ' km') +
+        ' (' + reguaPontos.length + ' pontos)';
+    if (mapa && mapaPronto && mapa.getSource('regua')) {
+      mapa.getSource('regua').setData(reguaPontos.length
+        ? { type: 'FeatureCollection', features:
+            reguaPontos.map(function (p) {
+              return { type: 'Feature', geometry: { type: 'Point', coordinates: p }, properties: {} };
+            }).concat(reguaPontos.length > 1 ? [linhaGeoJSON(reguaPontos)] : []) }
+        : vazio());
+    }
+  }
+  function adicionarPontoRegua(p) { reguaPontos.push(p); atualizarRegua(); }
+  function alternarRegua() {
+    reguaAtiva = !reguaAtiva;
+    el.reguaBar.style.display = reguaAtiva ? 'block' : 'none';
+    if (reguaAtiva) seguir = false;
+  }
+  el.reguaDesfazer.addEventListener('click', function () { reguaPontos.pop(); atualizarRegua(); });
+  el.reguaLimpar.addEventListener('click', function () { reguaPontos = []; atualizarRegua(); });
+  el.reguaFechar.addEventListener('click', alternarRegua);
+
+  if (previa) {
+    // Prova local do visual aprovado: Centro de Sao Luis, parado, halo 5 m
+    aplicar({ estado: 'em_turno', emTurno: true, ultimoSinalEm: Date.now(),
+      rua: 'Centro, São Luís',
+      ultimaPosicao: { lat: -2.5297, lon: -44.2970, velocidadeKmh: 0, bateria: 82, precisaoM: 5 },
+      rastro: [{ lat: -2.5315, lon: -44.2990 }, { lat: -2.5305, lon: -44.2980 }] });
+  } else if (!token) { mostrarForaDeTurno(); } else { buscar(); }
+  setInterval(atualizarIdade, 1000);
+})();
+</script>
+</body>
+</html>
